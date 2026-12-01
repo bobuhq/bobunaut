@@ -108,6 +108,7 @@ import {
   MARS_PIXEL_TERRITORY_COLORS,
 } from "./MarsPixelTerritoryColors";
 
+import { useMarsCreativeManifest } from "./useMarsCreativeManifest";
 import "./MarsPlanetMap.css";
 
 type MarsPlanetMapProps = {
@@ -469,6 +470,10 @@ function MarsPlanet({
   ownerHoverPreview,
   onOwnedTerritoryHover,
 }: MarsPlanetSceneProps) {
+  const trustedCreativeMedia = useMarsCreativeManifest(
+    pixelAllocations ?? [],
+    import.meta.env.VITE_MARS_TRUSTED_CREATIVE_MEDIA === "true",
+  );
   const groupRef =
     useRef<Group | null>(null);
 
@@ -660,6 +665,7 @@ function MarsPlanet({
 
       {pixelNetworkStatus && (
         <MarsPixelOverlay
+          trustedCreativeMedia={trustedCreativeMedia}
           radius={PLANET_RADIUS}
           gridWidth={
             pixelNetworkStatus.grid_width
@@ -871,12 +877,11 @@ function MarsScene(
 }
 
 function useMarsRenderVisibility() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [renderActive, setRenderActive] = useState(true);
 
   useEffect(() => {
-    const canvas = document.querySelector(
-      ".mars-planet-map__canvas"
-    );
+    const canvas = canvasRef.current;
 
     if (!canvas) return;
 
@@ -920,7 +925,7 @@ function useMarsRenderVisibility() {
     };
   }, []);
 
-  return renderActive;
+  return { canvasRef, renderActive };
 }
 
 export function MarsPlanetMap({
@@ -980,7 +985,7 @@ export function MarsPlanetMap({
       null,
     );
 
-  const marsRenderActive = useMarsRenderVisibility();
+  const { canvasRef, renderActive: marsRenderActive } = useMarsRenderVisibility();
 
   const [pixelSelectionMode, setPixelSelectionMode] =
     useState(false);
@@ -4633,6 +4638,7 @@ export function MarsPlanetMap({
         )}
 
       <Canvas
+        ref={canvasRef}
         className="mars-planet-map__canvas"
         frameloop={
           marsRenderActive ||

@@ -1,0 +1,54 @@
+# Mars creative media V3-H
+
+The web build defaults to the existing globe images. A locally enabled web build uses the same-origin manifest and WebP endpoint. Original detail URLs still come from the existing Mars Pixel RPCs. The new SQL files are outside the migration chain.
+
+## Runtime and quotas
+
+Run the snapshotter, encoder, independent publisher and delivery server as separate Node processes on an existing always-on Linux host with FFmpeg, cwebp/dwebp, libpq/psql and an HTTPS ingress. The local codec run used Node 26.12.0, FFmpeg 9.0.2 and libwebp 1.6.0. Pin and match the encoder and publisher builds before activation because publication compares independently encoded bytes. Each encoding process handles one job at a time with a 20-second encoder deadline, 5 MiB input, 16 million decoded pixels and a 512 KiB verified output ceiling. Provision and measure CPU, temporary disk and memory using maximum-size allowed fixtures before exposing the service. Comparable host capacity and existing no-cost ingress have yet to be established.
+
+Supabase Edge Functions have a 2-second CPU budget, 256 MB memory and a 150-second free worker duration. The free plan includes 500,000 function invocations, 1 GB of Storage, 5 GB of uncached egress and 5 GB of cached egress. Hosted image transformations are excluded from the free plan. Use the existing private Storage API with authenticated reads and insert-only policies. A signed public-facing Storage URL would bypass the application's authorization check. [Supabase changelog](https://supabase.com/changelog.md) · [Edge limits](https://supabase.com/docs/guides/functions/limits) · [Plans](https://supabase.com/pricing) · [Private Storage access](https://supabase.com/docs/guides/storage/security/access-control) · [Authenticated downloads](https://supabase.com/docs/guides/storage/serving/downloads)
+
+Cloudflare Workers Free has 10 ms of CPU per request, 128 MB memory and 100,000 requests per day. The Cloudflare Images Free plan supports up to 5,000 unique transformations per month for external images. Its JPEG, PNG and WebP support does not establish compatibility with the native codec and exact-byte reproducibility used here. R2 Standard has 10 GB-month, one million Class A operations and ten million Class B operations per month included. The implementation uses none of these products. GitHub Pages serves the existing static build and requires an external same-origin route for the API. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [Images formats](https://developers.cloudflare.com/images/get-started/limits/) · [Images pricing](https://developers.cloudflare.com/images/pricing/) · [R2 pricing](https://developers.cloudflare.com/r2/pricing/) · [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)
+
+## Isolated local verification
+
+From the repo root, with Node and all codec tools on PATH:
+
+```sh
+TMPDIR=/private/tmp node --test workers/mars-creative-media/*.test.mjs tests/mars/smart-creative-textures.test.mjs
+node_modules/.bin/tsc -b
+sh workers/mars-creative-media/test-native.sh
+node workers/mars-creative-media/backfill.mjs /private/tmp/BOBU-V3D5-Nk6EWW/catalog.json
+```
+
+The first command uses disposable fixture relations, effective repository RPC definitions, PGlite and native codecs, and checks the response bytes and private Storage policies. The native runner creates and stops its own cluster and opens an ephemeral loopback HTTP listener. It also tests two PostgreSQL connections contending over approval and job claims. Run it from a normal terminal if the sandbox blocks shared memory or loopback sockets. It uses fixture JWT claims and an in-memory object store. Validate the Supabase REST Storage adapter and ingress against an isolated staging project before production use.
+
+### Browser check in isolated staging
+
+Run the following from the repository root after the disposable staging environment has a fixture allocation, its approved snapshot and a running local delivery process. `STAGING_SUPABASE_URL` and `STAGING_SUPABASE_PUBLISHABLE_KEY` must refer to that fixture environment.
+
+```sh
+preview_dir=$(mktemp -d /private/tmp/bobu-v3h-preview.XXXXXX)
+VITE_SUPABASE_URL="$STAGING_SUPABASE_URL" \
+VITE_SUPABASE_ANON_KEY="$STAGING_SUPABASE_PUBLISHABLE_KEY" \
+VITE_MARS_TRUSTED_CREATIVE_MEDIA=true \
+  ./node_modules/.bin/vite build --outDir "$preview_dir/dist"
+(cd "$preview_dir" && caddy run --config "$OLDPWD/workers/mars-creative-media/Caddyfile.example" --adapter caddyfile)
+```
+
+Open `http://localhost:8080/mars`. In browser network tools, verify the manifest and exact WebP route, 256px maximum dimension, and no-store headers. Open the fixture territory detail and check its original URL. Hide the fixture in staging and verify the next manifest clears it and the earlier token is denied. Repeat the build with the flag unset for legacy behavior. If using a different shell or launching Caddy separately, give Caddy the same absolute repository path to the example.
+
+## Activation order
+
+1. Release the safe web performance changes with `VITE_MARS_TRUSTED_CREATIVE_MEDIA` unset. Keep the release audit gate and run the full release suite when its registry is available.
+2. Identify the existing host, capacity, process isolation and same-origin ingress. Reserve capacity for separate OS identities and run the worker and publisher with matching codec binaries. Configure restart supervision. Confirm project plan, storage and egress headroom, including snapshots, abandoned candidate objects and delivery bandwidth. No additional hosted runtime has been qualified.
+3. Review `trusted-authority.sql` against the effective staging schema and permissions. Install it independently of deploy automation. Seed the singleton `mars_media.settings.source_prefix` with the exact HTTPS prefix returned by that project's legacy public creative URL generator, including its trailing slash. Set up dedicated TLS libpq logins, each inheriting only its matching `mars_media_snapshot`, `mars_media_worker`, `mars_media_publisher` or `mars_media_delivery` role. Check grants, RLS, live relationship constraints, permission to look up Storage objects and connection limits.
+4. Create the private buckets using the approved Storage management surface. Review `private-storage.sql` with existing policy composition. Provision separate machine JWTs with server-maintained `app_metadata.mars_media_role` for `snapshot`, `worker`, `publisher`, `delivery` and the read-only review command. Use the publishable key as the API key and rotate short-lived machine access tokens before expiry through the approved host’s secret manager or supervisor. Verify authenticated GET, no-overwrite POST, unavailable public URLs and denied cross-role access. Keep keys, access tokens and database credentials server-side.
+5. Run `node workers/mars-creative-media/service.mjs snapshot`, `worker`, `publisher` and `delivery` under their respective identities. Each receives `MEDIA_STORAGE_ORIGIN`, `MEDIA_STORAGE_KEY`, `MEDIA_STORAGE_TOKEN` and its own libpq configuration. Delivery also receives a base64url-encoded secret of at least 32 random bytes via `MEDIA_SIGNING_SECRET` and defaults to port 8787 on loopback. Route exactly `/api/mars-creative-media/*` on the existing website origin to that listener. Use the Caddy example as the route pattern. Bypass CDN caching, cap traffic and request sizes at ingress and suppress request URLs in access logs. The service also enforces global rate, connection and concurrency caps. Allow the static host to keep serving other paths.
+6. Before trusted approval, the moderator calls `get_mars_creative_media_review(p_creative_id)` with their admin session. A private review operator runs `node workers/mars-creative-media/service.mjs review SHA256 /private/tmp/private-review-directory/original` under the reviewer Storage identity. Use a newly created mode-0700 directory and an unused destination. Verify the displayed snapshot corresponds to the returned revision and inspect it before calling `approve_mars_creative_media(p_revision, p_source_sha)` as an administrator. Then run the existing moderation approval for an under-review creative. Both authorizations are required. An admin image edit creates a fresh snapshot and requires new hash-bound approval. Previously approved hidden content requires another deliberate review after legacy restoration. Known rejected content and ambiguous suspended history remain excluded on restore until a distinct replacement image is submitted for review. A decision is required before activation on whether this stricter trusted restoration workflow should also become the legacy admin product behavior. The effective owner submit RPC archives any existing active creative when a new draft is saved. Changing that behavior requires a separate product decision.
+7. Dry-run historical inventory locally. The planner paginates by catalog digest and offset and performs no writes. Its output is advisory. The supplied local catalog has 24 paths for eight unique source hashes and no trusted approval evidence for any path. Optional offline validation takes a directory of originals named by source SHA-256. A reviewed operator can explicitly run `service.mjs snapshot CREATIVE_ID OWNER_ID` for a bounded staging batch with known history and then follow the moderator review steps. Legacy active status alone grants no trusted authorization.
+8. On the existing origin, verify both flag positions in a browser with temporary fixtures and verify originals in detail views, impressions, native bridge behavior, visibility refresh, storage response hashes and post-revocation denial. Enable `VITE_MARS_TRUSTED_CREATIVE_MEDIA=true` only after successful staging review, sufficient approved coverage, and a controlled canary. An empty or failed manifest displays zero trusted globe textures. The browser refreshes the manifest every 20 seconds while foregrounded, clears it on backgrounding and foreground navigation events, and discards expired textures even when frames stop.
+
+## Rollback
+
+Pause snapshot, worker and publisher services first. Keep trusted clients fail-closed by returning an empty no-store manifest at the route and denying variant requests. Cached in-memory textures clear at the next revalidation or by the 90-second token deadline. Already downloaded image bytes cannot be remotely erased. Rotate the delivery secret if tokens need immediate global invalidation. Before reverting to a flag-off legacy build, verify that each revoked ad is also hidden in the legacy creative state. Leave the flag-on build with an empty manifest if restoring legacy fallback would redisplay any revoked creative. Preserve private evidence, revocation history and original objects throughout rollback.

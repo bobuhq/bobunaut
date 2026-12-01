@@ -566,6 +566,7 @@ export function Nav() {
 
         .bobu-nav-links {
           display: flex;
+          flex-wrap: wrap;
           min-width: 0;
           align-items: center;
           justify-content: center;
@@ -885,24 +886,6 @@ export function Nav() {
           display: none;
         }
 
-        @media (max-width: 1080px) {
-          .bobu-nav {
-            grid-template-columns: minmax(190px, 1fr) auto minmax(170px, 1fr);
-          }
-
-          .bobu-nav-link {
-            padding: 0 11px;
-          }
-
-          .bobu-user {
-            display: none;
-          }
-
-          .bobu-cycle {
-            display: none;
-          }
-        }
-
         @keyframes bobuAvatarPulse {
           0%,
           100% {
@@ -928,7 +911,7 @@ export function Nav() {
           }
         }
 
-        @media (max-width: 860px) {
+        @media (max-width: 1100px) {
           .bobu-header {
             top: 12px;
             padding: 0 14px;

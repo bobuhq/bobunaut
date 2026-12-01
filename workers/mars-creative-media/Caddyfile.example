@@ -1,0 +1,12 @@
+# Local demonstration or a route fragment for a reviewed existing HTTPS ingress.
+# In production this path must be on the existing website origin.
+:8080 {
+	handle /api/mars-creative-media/* {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle {
+		root * dist
+		try_files {path} {path}/index.html /index.html
+		file_server
+	}
+}

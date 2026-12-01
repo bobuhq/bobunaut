@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,17 +17,22 @@ import {
   ShaderMaterial,
   Group,
   Mesh,
+  Box3,
+  BufferAttribute,
   BufferGeometry,
   Float32BufferAttribute,
   CanvasTexture,
   Texture,
-  TextureLoader,
+  Frustum,
+  Matrix4,
+  Plane,
   Vector2,
   Vector3,
   Vector4,
 } from "three";
 import {
   useFrame,
+  useThree,
 } from "@react-three/fiber";
 import type {
   ThreeEvent,
@@ -55,6 +61,10 @@ import type {
 import {
   marsPixelTerritoryColorRgb,
 } from "./MarsPixelTerritoryColors";
+import { getMarsCreativeTextureCache } from "./MarsCreativeTextureCache";
+import type { MarsCreativeTextureCache } from "./MarsCreativeTextureCache";
+import { loadTrustedMarsCreative, selectMarsCreativeImage } from "./MarsCreativeMedia";
+import type { MarsCreativeDelivery, MarsCreativeRevision, MarsCreativeVariant } from "./MarsCreativeMedia";
 import { Html } from "@react-three/drei";
 
 export type MarsPixelOwnerHoverPreview = {
@@ -73,6 +83,11 @@ type MarsPixelOverlayProps = {
   gridHeight: number;
   gridVersion: number;
   allocations: MarsPixelPublicAllocation[];
+  // Only populate from a future server-authoritative feed. Absence keeps legacy delivery.
+  trustedCreativeMedia?: ReadonlyMap<string, {
+    current: MarsCreativeRevision;
+    variant?: MarsCreativeVariant;
+  }>;
   reservedZones: MarsPixelPublicReservedZone[];
   visible: boolean;
   selectionEnabled?: boolean;
@@ -178,6 +193,7 @@ export function MarsPixelOverlay({
   gridHeight,
   gridVersion,
   allocations,
+  trustedCreativeMedia,
   reservedZones,
   visible,
   selectionEnabled = false,
@@ -196,6 +212,7 @@ export function MarsPixelOverlay({
   onOwnedTerritoryHover,
 }: MarsPixelOverlayProps) {
   const { t } = useLanguage();
+  const legacyDelivery: MarsCreativeDelivery = { mode: "legacy" };
 
   const texture = useMemo(() => {
     const data = new Uint8Array(
@@ -558,6 +575,20 @@ export function MarsPixelOverlay({
   const territoryWorldNormal = useMemo(() => new Vector3(), []);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const projectedPosition = useMemo(() => new Vector3(), []);
+  const platesRef = useRef<Group>(null);
+  const creativeFrames = useRef(new Map<string, CreativeFrame>());
+  const cardImages = useRef(new Map<string, { element: HTMLImageElement; url: string }>());
+  const viewProjection = useMemo(() => new Matrix4(), []);
+  const cardAndImpressionView = useMemo(() => new Matrix4(), []);
+  const creativeCache = getMarsCreativeTextureCache(useThree((state) => state.gl));
+  const planetCamera = useMemo(() => new Vector3(), []);
+  const cardImagePosition = useMemo(() => new Vector3(), []);
+  const visibilityScratch = useMemo(createCreativeVisibilityScratch, []);
+  const emptyTitleTexture = useMemo(() => new DataTexture(new Uint8Array(4), 1, 1), []);
+  useEffect(() => {
+    emptyTitleTexture.needsUpdate = true;
+    return () => emptyTitleTexture.dispose();
+  }, [emptyTitleTexture]);
 
   /*
    * V40 real advertising impressions.
@@ -571,6 +602,7 @@ export function MarsPixelOverlay({
 
   const impressionRecordedRef =
     useRef<Set<string>>(new Set());
+  const eligibleImpressions = useMemo<string[]>(() => [], []);
 
   useEffect(() => {
     const resetImpressionDwell = () => {
@@ -597,117 +629,90 @@ export function MarsPixelOverlay({
     material.uniforms.time.value =
       reducedMotionRef.current ? 0 : performance.now() * 0.001;
 
-    // Use the surface horizon, rather than a fixed normal-dot threshold.
-    // Elevated plates and DOM cards must not reveal allocations behind Mars.
+    // Preserve the existing card and impression horizon and center projection.
     cameraDirection.copy(camera.position).normalize();
-    for (const { allocation } of territoryPlates) {
-      const territory = territoryPulseRefs.current[allocation.allocation_id];
-      if (!territory) continue;
-      const worldPosition = territory.getWorldPosition(territoryWorldPosition);
-      const normal = territoryWorldNormal.copy(worldPosition).normalize();
-      projectedPosition.copy(normal).multiplyScalar(radius).project(camera);
-      const facing = normal.dot(camera.position) > radius;
-      territory.visible = facing;
-      const card = cardRefs.current[allocation.allocation_id];
-      if (card) {
-        card.style.display = facing && visible && gridVersion === 1 &&
-          Math.abs(projectedPosition.x) <= 1 && Math.abs(projectedPosition.y) <= 1 &&
-          projectedPosition.z >= -1 && projectedPosition.z <= 1 ? "" : "none";
-        card.style.translate = "12px 8px";
+    const plates = platesRef.current;
+    cardAndImpressionView.copy(camera.matrixWorldInverse);
+    const documentVisible = document.visibilityState === "visible";
+    let checkMediaView = Boolean(documentVisible && plates && (creativeFrames.current.size || cardImages.current.size));
+    if (plates && checkMediaView) {
+      for (let ancestor: Group["parent"] = plates; ancestor; ancestor = ancestor.parent) {
+        if (!ancestor.visible) {
+          checkMediaView = false;
+          break;
+        }
+      }
+      if (checkMediaView) {
+        camera.updateWorldMatrix(true, false);
+        viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        planetCamera.setFromMatrixPosition(camera.matrixWorld);
+        plates.worldToLocal(planetCamera);
       }
     }
 
-    const now =
-      performance.now();
+    if (plates && !checkMediaView) plates.updateWorldMatrix(true, false);
 
-    for (const allocation of allocations) {
-      const allocationId =
-        allocation.allocation_id;
-
-      if (
-        impressionRecordedRef.current.has(
-          allocationId,
-        )
-      ) {
-        continue;
+    eligibleImpressions.length = 0;
+    for (const { allocation, hasActiveAd, maxDistance } of territoryPlates) {
+      const allocationId = allocation.allocation_id;
+      const territory = territoryPulseRefs.current[allocationId];
+      const card = cardRefs.current[allocationId];
+      const recorded = impressionRecordedRef.current.has(allocationId);
+      const checkImpression = hasActiveAd && !recorded && distance <= maxDistance;
+      let facing = false;
+      let facingCamera = false;
+      let inViewport = false;
+      let outsideViewport = false;
+      if (territory) {
+        territory.updateWorldMatrix(false, false);
+        const worldPosition = territoryWorldPosition.setFromMatrixPosition(territory.matrixWorld);
+        const normal = territoryWorldNormal.copy(worldPosition).normalize();
+        facing = normal.dot(camera.position) > radius;
+        territory.visible = facing;
+        if (card || (checkImpression && facing)) {
+          projectedPosition.copy(normal).multiplyScalar(radius)
+            .applyMatrix4(cardAndImpressionView).applyMatrix4(camera.projectionMatrix);
+          const { x, y, z } = projectedPosition;
+          inViewport = Math.abs(x) <= 1 && Math.abs(y) <= 1 && z >= -1 && z <= 1;
+          outsideViewport = Math.abs(x) > 1 || Math.abs(y) > 1 || z < -1 || z > 1;
+        }
+        if (checkImpression) facingCamera = normal.dot(cameraDirection) > 0.16;
       }
 
-      /*
-       * Public allocations without an active creative are
-       * territories, not advertisements.
-       */
-      const hasActiveAd =
-        Boolean(
-          allocation.creative_title?.trim() ||
-            allocation.creative_image_url?.trim() ||
-            allocation.destination_url?.trim(),
-        );
+      const creative = creativeFrames.current.get(allocationId);
+      creative?.(checkMediaView && facing && visible && gridVersion === 1,
+        viewProjection, planetCamera, visibilityScratch, camera.reversedDepth);
 
-      if (!hasActiveAd) {
-        delete impressionVisibleSinceRef.current[
-          allocationId
-        ];
-        continue;
+      if (card) {
+        const showCard = facing && visible && gridVersion === 1 && inViewport;
+        const display = showCard ? "" : "none";
+        if (card.style.display !== display) card.style.display = display;
+        const image = cardImages.current.get(allocationId);
+        if (showCard && checkMediaView && image && territory && plates &&
+          !image.element.hasAttribute("src")) {
+          cardImagePosition.copy(territory.position).normalize();
+          if (cardImagePosition.dot(planetCamera) > radius) {
+            cardImagePosition.multiplyScalar(radius).applyMatrix4(plates.matrixWorld)
+              .applyMatrix4(viewProjection);
+            const { x, y, z } = cardImagePosition;
+            if (Math.abs(x) <= 1 && Math.abs(y) <= 1 && z >= (camera.reversedDepth ? 0 : -1) && z <= 1) {
+              image.element.setAttribute("src", image.url);
+            }
+          }
+        }
       }
 
-      const pixels =
-        allocation.width *
-        allocation.height;
-
-      const maxDistance =
-        pixels >= 5000
-          ? 9.2
-          : pixels >= 1000
-            ? 8.0
-            : pixels >= 500
-              ? 7.0
-              : pixels >= 200
-                ? 6.15
-                : pixels >= 100
-                  ? 5.65
-                  : 5.25;
-
-      const territory =
-        territoryPulseRefs.current[
-          allocationId
-        ];
-
-      if (
-        !territory ||
-        distance > maxDistance
-      ) {
-        delete impressionVisibleSinceRef.current[
-          allocationId
-        ];
+      if (recorded) continue;
+      if (!checkImpression || !territory || !visible || gridVersion !== 1 ||
+        !documentVisible || !facingCamera || !facing || outsideViewport) {
+        delete impressionVisibleSinceRef.current[allocationId];
         continue;
       }
+      eligibleImpressions.push(allocationId);
+    }
 
-      const worldPosition =
-        territory.getWorldPosition(
-          territoryWorldPosition,
-        );
-
-      const worldNormal =
-        territoryWorldNormal.copy(worldPosition).normalize();
-
-      const facingCamera =
-        worldNormal.dot(
-          cameraDirection,
-        ) > 0.16;
-
-      projectedPosition.copy(worldNormal).multiplyScalar(radius).project(camera);
-      if (
-        !visible || gridVersion !== 1 || document.visibilityState !== "visible" ||
-        !facingCamera || worldNormal.dot(camera.position) <= radius ||
-        Math.abs(projectedPosition.x) > 1 || Math.abs(projectedPosition.y) > 1 ||
-        projectedPosition.z < -1 || projectedPosition.z > 1
-      ) {
-        delete impressionVisibleSinceRef.current[
-          allocationId
-        ];
-        continue;
-      }
-
+    const now = performance.now();
+    for (const allocationId of eligibleImpressions) {
       const visibleSince =
         impressionVisibleSinceRef.current[
           allocationId
@@ -787,7 +792,13 @@ export function MarsPixelOverlay({
       Math.cos(latitude) * Math.cos(longitude),
     ).multiplyScalar(radius * 1.002);
     const rgb = allocationColor(allocation);
-    return { allocation, position, color: new Color(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255) };
+    const pixels = allocation.width * allocation.height;
+    const maxDistance = pixels >= 5000 ? 9.2 : pixels >= 1000 ? 8.0 : pixels >= 500 ? 7.0 :
+      pixels >= 200 ? 6.15 : pixels >= 100 ? 5.65 : 5.25;
+    const hasActiveAd = Boolean(allocation.creative_title?.trim() ||
+      allocation.creative_image_url?.trim() || allocation.destination_url?.trim());
+    return { allocation, position, color: new Color(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255),
+      hasActiveAd, maxDistance };
   }), [allocations, gridWidth, gridHeight, radius]);
 
   if (
@@ -2150,13 +2161,21 @@ export function MarsPixelOverlay({
       />
     </mesh>
 
-      <group name="mars-pixel-owned-territory-plates">
-        {territoryPlates.map(({ allocation, position, color }) => (
-          <group key={allocation.allocation_id} position={position}
-            ref={(group) => { territoryPulseRefs.current[allocation.allocation_id] = group; }}>
+      <group ref={platesRef} name="mars-pixel-owned-territory-plates">
+        {territoryPlates.map(({ allocation, position, color }) => {
+          const media = trustedCreativeMedia?.get(allocation.allocation_id);
+          return <group key={allocation.allocation_id} position={position}
+            ref={(group) => {
+              if (group) territoryPulseRefs.current[allocation.allocation_id] = group;
+              else delete territoryPulseRefs.current[allocation.allocation_id];
+            }}>
             <MarsTerritoryLight allocation={allocation} radius={radius} gridWidth={gridWidth}
               gridHeight={gridHeight} center={position} color={color} reducedMotionRef={reducedMotionRef} />
-            <MarsTerritoryCreative allocation={allocation} radius={radius} gridWidth={gridWidth}
+            <MarsTerritoryCreative cache={creativeCache} emptyTitleTexture={emptyTitleTexture}
+              delivery={trustedCreativeMedia ? {
+                mode: "trusted", current: media?.current ?? null, variant: media?.variant,
+              } : legacyDelivery}
+              frames={creativeFrames.current} allocation={allocation} radius={radius} gridWidth={gridWidth}
               gridHeight={gridHeight} center={position} color={color}
               onHover={() => {
                 if (selectionEnabled) return;
@@ -2173,8 +2192,8 @@ export function MarsPixelOverlay({
                 onOwnedTerritoryHover?.(allocation.allocation_id);
                 void recordMarsPixelAdEvent(allocation.allocation_id, "card_open");
               }} selectionEnabled={selectionEnabled} />
-          </group>
-        ))}
+          </group>;
+        })}
       </group>
 
       {territoryPlates.map(
@@ -2258,8 +2277,11 @@ export function MarsPixelOverlay({
               className="mars-pixel-territory-hover-anchor"
             >
               <div
-                ref={(element) => { cardRefs.current[allocation.allocation_id] = element; }}
-                style={{ display: "none" }}
+                ref={(element) => {
+                  if (element) cardRefs.current[allocation.allocation_id] = element;
+                  else delete cardRefs.current[allocation.allocation_id];
+                }}
+                style={{ display: "none", translate: "12px 8px" }}
                 className="mars-pixel-territory-hover-card"
                 onPointerEnter={() => {
                   cancelTerritoryHoverLeave();
@@ -2315,7 +2337,13 @@ export function MarsPixelOverlay({
                 {imageUrl ? (
                   <div className="mars-pixel-territory-hover-card__media">
                     <img
-                      src={imageUrl}
+                      key={imageUrl}
+                      ref={(element) => {
+                        if (element) cardImages.current.set(allocation.allocation_id, {
+                          element, url: imageUrl,
+                        });
+                        else cardImages.current.delete(allocation.allocation_id);
+                      }}
                       alt=""
                       draggable={false}
                     />
@@ -2387,10 +2415,114 @@ export function MarsPixelOverlay({
   );
 }
 
+function createCreativeVisibilityScratch() {
+  const frustum = new Frustum();
+  return {
+    clipMatrix: new Matrix4(),
+    frustum,
+    planes: [...frustum.planes, new Plane()],
+    minCorner: new Vector3(),
+    maxCorner: new Vector3(),
+    firstPolygon: Array.from({ length: 10 }, () => new Vector3()),
+    secondPolygon: Array.from({ length: 10 }, () => new Vector3()),
+  };
+}
+
+type CreativeVisibilityScratch = ReturnType<typeof createCreativeVisibilityScratch>;
+type CreativeFrame = (
+  facing: boolean, viewProjection: Matrix4, planetCamera: Vector3,
+  scratch: CreativeVisibilityScratch, reversedDepth: boolean,
+) => void;
+
+/** Test the purchased patch, including partially visible edges of large territories. */
+function intersectsCreativeView(mesh: Mesh, bounds: Box3, center: Vector3, radius: number,
+  viewProjection: Matrix4, planetCamera: Vector3, scratch: CreativeVisibilityScratch,
+  reversedDepth: boolean,
+) {
+  const { clipMatrix, frustum, planes, minCorner, maxCorner } = scratch;
+  const geometry = mesh.geometry;
+  const { min, max } = bounds;
+  mesh.updateWorldMatrix(false, false);
+  clipMatrix.multiplyMatrices(viewProjection, mesh.matrixWorld);
+  frustum.setFromProjectionMatrix(clipMatrix, undefined, reversedDepth);
+
+  // Vertices sit on the slightly elevated shell. Evaluate the underlying
+  // planet's tangent horizon in planet space, including rotation and scale.
+  planes[6].set(planetCamera, planetCamera.dot(center) - radius * radius * 1.002);
+
+  let intersectingPlanes = 0;
+  for (let i = 0; i < planes.length; i++) {
+    const plane = planes[i];
+    const { x, y, z } = plane.normal;
+    minCorner.set(x >= 0 ? min.x : max.x, y >= 0 ? min.y : max.y, z >= 0 ? min.z : max.z);
+    maxCorner.set(x >= 0 ? max.x : min.x, y >= 0 ? max.y : min.y, z >= 0 ? max.z : min.z);
+    if (plane.distanceToPoint(maxCorner) <= 0) return false;
+    if (plane.distanceToPoint(minCorner) <= 0) intersectingPlanes |= 1 << i;
+  }
+  if (!intersectingPlanes) return true;
+
+  // A box can cross the frustum while the curved patch misses it. Clip only
+  // against the planes crossing the box and stop at the first visible triangle.
+  const positions = geometry.getAttribute("position") as BufferAttribute;
+  const indices = geometry.index!;
+  for (let i = 0; i < indices.count; i += 3) {
+    let input = scratch.firstPolygon;
+    let output = scratch.secondPolygon;
+    let count = 3;
+    for (let vertex = 0; vertex < count; vertex++) {
+      input[vertex].fromBufferAttribute(positions, indices.getX(i + vertex));
+    }
+
+    for (let j = 0; j < planes.length && count >= 3; j++) {
+      if (!(intersectingPlanes & (1 << j))) continue;
+      const plane = planes[j];
+      let nextCount = 0;
+      let previous = input[count - 1];
+      let previousDistance = plane.distanceToPoint(previous);
+      for (let vertex = 0; vertex < count; vertex++) {
+        const current = input[vertex];
+        const distance = plane.distanceToPoint(current);
+        if ((distance > 0) !== (previousDistance > 0)) {
+          output[nextCount++].lerpVectors(previous, current,
+            previousDistance / (previousDistance - distance));
+        }
+        if (distance > 0) output[nextCount++].copy(current);
+        previous = current;
+        previousDistance = distance;
+      }
+      count = nextCount;
+      const swap = input;
+      input = output;
+      output = swap;
+    }
+    if (count >= 3) return true;
+  }
+  return false;
+}
+
+function createTerritoryTitleTexture(title: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "rgba(0,0,0,0.78)";
+  context.fillRect(0, 384, 1024, 128);
+  context.fillStyle = "white";
+  context.font = "bold 48px sans-serif";
+  context.textBaseline = "middle";
+  context.fillText(title, 24, 448, 976);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+}
+
 /** Curved surface patch: every vertex stays within the purchased grid rectangle. */
 function MarsTerritoryCreative({ allocation, radius, gridWidth, gridHeight, center, color,
-  onHover, onLeave, onOpen, selectionEnabled,
+  onHover, onLeave, onOpen, selectionEnabled, cache, frames, emptyTitleTexture,
+  delivery = { mode: "legacy" },
 }: {
+  delivery?: MarsCreativeDelivery;
+  cache: MarsCreativeTextureCache; frames: Map<string, CreativeFrame>; emptyTitleTexture: Texture;
   allocation: MarsPixelPublicAllocation; radius: number; gridWidth: number; gridHeight: number;
   center: Vector3; color: Color; onHover: () => void; onLeave: () => void;
   onOpen: () => void; selectionEnabled: boolean;
@@ -2398,48 +2530,25 @@ function MarsTerritoryCreative({ allocation, radius, gridWidth, gridHeight, cent
   const materialRef = useRef<ShaderMaterial>(null);
   const meshRef = useRef<Mesh>(null);
   const worldCenter = useMemo(() => new Vector3(), []);
-  const [image, setImage] = useState<Texture | null>(null);
-  const imageUrl = allocation.creative_image_url?.trim();
+  const current = delivery.mode === "trusted" ? delivery.current : null;
+  const authorization = delivery.mode === "trusted" ? delivery.variant : undefined;
+  const mode = delivery.mode;
+  const originalUrl = allocation.creative_image_url;
+  const hasImageUrl = mode === "trusted" ? Boolean(authorization) : Boolean(originalUrl?.trim());
   const title = allocation.creative_title?.trim();
-  useEffect(() => {
-    setImage(null);
-    if (!imageUrl) return;
-    let active = true;
-    const texture = new TextureLoader().load(imageUrl, (loaded) => {
-      if (active) setImage(loaded);
-    }, undefined, () => { if (active) setImage(null); });
-    texture.colorSpace = SRGBColorSpace;
-    return () => { active = false; texture.dispose(); };
-  }, [imageUrl]);
-
-  const titleTexture = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = 512;
-    const context = canvas.getContext("2d")!;
-    if (title) {
-      context.fillStyle = "rgba(0,0,0,0.78)";
-      context.fillRect(0, 384, 1024, 128);
-      context.fillStyle = "white";
-      context.font = "bold 48px sans-serif";
-      context.textBaseline = "middle";
-      context.fillText(title, 24, 448, 976);
-    }
-    const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
-    return texture;
-  }, [title]);
+  const titleTexture = useMemo(() => title ? createTerritoryTitleTexture(title) : null, [title]);
   const geometry = useMemo(() => {
     const positions: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
     const columns = Math.max(2, Math.ceil(allocation.width / gridWidth * 256));
     const rows = Math.max(2, Math.ceil(allocation.height / gridHeight * 128));
+    const point = new Vector3();
     for (let y = 0; y <= rows; y++) {
       for (let x = 0; x <= columns; x++) {
         const longitude = ((allocation.x_start + allocation.width * x / columns) / gridWidth - 0.5) * Math.PI * 2;
         const latitude = (0.5 - (allocation.y_start + allocation.height * y / rows) / gridHeight) * Math.PI;
-        const point = new Vector3(Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude),
+        point.set(Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude),
           Math.cos(latitude) * Math.cos(longitude)).multiplyScalar(radius * 1.002).sub(center);
         positions.push(point.x, point.y, point.z);
         uvs.push(x / columns, 1 - y / rows);
@@ -2453,30 +2562,93 @@ function MarsTerritoryCreative({ allocation, radius, gridWidth, gridHeight, cent
     result.setAttribute("position", new Float32BufferAttribute(positions, 3));
     result.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
     result.setIndex(indices);
-    result.computeVertexNormals();
     return result;
   }, [allocation.x_start, allocation.y_start, allocation.width, allocation.height, gridWidth, gridHeight, radius, center.x, center.y, center.z]);
+  // Keep the media bound separate from BufferGeometry's optional raycast bound.
+  const bounds = useMemo(() => hasImageUrl
+    ? new Box3().setFromBufferAttribute(geometry.getAttribute("position") as BufferAttribute)
+    : null, [geometry, hasImageUrl]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => titleTexture.dispose(), [titleTexture]);
-  const imageDimensions = image?.image as HTMLImageElement | undefined;
+  useEffect(() => () => titleTexture?.dispose(), [titleTexture]);
+  const latitudeScale = Math.sqrt(Math.max(0, 1 - (center.y / (radius * 1.002)) ** 2));
+  const widthOnSurface = radius * Math.PI * 2 * allocation.width / gridWidth;
+  const surfaceAspect = 2 * allocation.width * gridHeight / (allocation.height * gridWidth) * latitudeScale;
+  const heightOnSurface = radius * Math.PI * allocation.height / gridHeight;
   const uniforms = useMemo(() => ({
-    imageAspect: { value: imageDimensions ? imageDimensions.naturalWidth / imageDimensions.naturalHeight : 1 },
-    surfaceAspect: { value: 2 * allocation.width * gridHeight / (allocation.height * gridWidth) *
-      Math.sqrt(Math.max(0, 1 - (center.y / (radius * 1.002)) ** 2)) },
-    creative: { value: image }, hasImage: { value: image ? 1 : 0 },
-    titleMap: { value: titleTexture }, titleOpacity: { value: 0 },
+    imageAspect: { value: 1 },
+    surfaceAspect: { value: surfaceAspect },
+    creative: { value: null as Texture | null }, hasImage: { value: 0 },
+    titleMap: { value: titleTexture ?? emptyTitleTexture }, titleOpacity: { value: 0 },
     territoryColor: { value: color }, surfaceRadius: { value: radius },
-  }), [image, imageDimensions, titleTexture, color, radius, allocation.width, allocation.height, gridWidth, gridHeight, center.y]);
+  }), [titleTexture, emptyTitleTexture, color, radius, surfaceAspect]);
+
+  useLayoutEffect(() => {
+    const id = allocation.allocation_id;
+    const source = selectMarsCreativeImage(id, originalUrl,
+      mode === "trusted" ? { mode, current, variant: authorization } : { mode }, Date.now());
+    if (!source || !bounds) return;
+    const { url, variant } = source;
+    const expiresAt = variant?.expiresAtMs ?? Infinity;
+    const key = variant ? JSON.stringify([
+      url, variant.allocationId, variant.creativeId, variant.revision, variant.sourceSha256,
+      variant.outputSha256, variant.width, variant.height, expiresAt,
+    ]) : url;
+    const load = variant ? () => loadTrustedMarsCreative(variant) : undefined;
+    let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+    let release: (() => void) | undefined;
+    let image: Texture | null = null;
+    const applyImage = (texture: Texture | null) => {
+      const current = materialRef.current?.uniforms;
+      if (!current || current.creative.value === texture) return;
+      const dimensions = texture?.image as (HTMLImageElement | ImageBitmap) | undefined;
+      current.imageAspect.value = dimensions
+        ? ("naturalWidth" in dimensions
+          ? dimensions.naturalWidth / dimensions.naturalHeight
+          : dimensions.width / dimensions.height)
+        : 1;
+      current.creative.value = texture;
+      current.hasImage.value = texture ? 1 : 0;
+    };
+    const clear = () => {
+      clearTimeout(expiryTimer);
+      applyImage(null);
+      release?.();
+      release = undefined;
+      image = null;
+    };
+    frames.set(id, (facing, viewProjection, planetCamera, scratch, reversedDepth) => {
+      const mesh = meshRef.current;
+      if (!facing || (variant && Date.now() >= expiresAt) || !mesh?.parent || !mesh.visible ||
+        !intersectsCreativeView(mesh, bounds, mesh.parent.position, radius,
+          viewProjection, planetCamera, scratch, reversedDepth)) {
+        if (release) clear();
+        return;
+      }
+      if (!release) {
+        release = cache.acquire(url, (loaded) => {
+          if (variant && Date.now() >= expiresAt) return;
+          image = loaded;
+          applyImage(loaded);
+        }, load, key);
+        if (variant) expiryTimer = setTimeout(clear, expiresAt - Date.now());
+      }
+      if (image) applyImage(image);
+    });
+    return () => {
+      frames.delete(id);
+      clear();
+    };
+  }, [allocation.allocation_id, authorization, bounds, cache, current, frames, mode, originalUrl, radius]);
+
   useFrame(({ camera, size }) => {
     const material = materialRef.current;
-    if (!material) return;
+    if (!material || !titleTexture || !meshRef.current?.parent?.visible) return;
     // Screen-space footprint controls text only; geometry never grows with zoom.
     meshRef.current?.getWorldPosition(worldCenter);
     const distance = camera.position.distanceTo(worldCenter);
     const projectionScale = Math.abs(camera.projectionMatrix.elements[5]) * size.height / (2 * distance);
-    const width = radius * Math.PI * 2 * allocation.width / gridWidth * projectionScale *
-      Math.sqrt(Math.max(0, 1 - (center.y / (radius * 1.002)) ** 2));
-    const height = radius * Math.PI * allocation.height / gridHeight * projectionScale;
+    const width = widthOnSurface * projectionScale * latitudeScale;
+    const height = heightOnSurface * projectionScale;
     material.uniforms.titleOpacity.value = Math.min(1, Math.max(0, Math.min((width - 90) / 60, (height - 48) / 32)));
   });
   return <mesh ref={meshRef} geometry={geometry} renderOrder={22}
@@ -2535,10 +2707,11 @@ function MarsTerritoryLight({ allocation, radius, gridWidth, gridHeight, center,
     const positions: number[] = [], uvs: number[] = [], territoryUvs: number[] = [], indices: number[] = [];
     const columns = Math.max(4, Math.ceil(width / radius * 32));
     const rows = Math.max(4, Math.ceil(height / radius * 32));
+    const point = new Vector3();
     for (let y = 0; y <= rows; y++) {
       for (let x = 0; x <= columns; x++) {
         const u = x / columns, v = y / rows;
-        const point = normal.clone().multiplyScalar(radius)
+        point.copy(normal).multiplyScalar(radius)
           .addScaledVector(east, (u - 0.5) * width).addScaledVector(north, (v - 0.5) * height)
           .normalize().multiplyScalar(radius * 1.003);
         let deltaLongitude = Math.atan2(point.x, point.z) - longitude;
