@@ -105,8 +105,8 @@ const navItems = [
 
 const baseUrl = import.meta.env.BASE_URL;
 
-const buboLogoUrl = `${baseUrl}images/bobu/logo.png`;
-const buboFallbackUrl = `${baseUrl}images/bobu/avatar.png`;
+const buboLogoUrl = `${baseUrl}images/bobu/logo-nav.webp`;
+const buboFallbackUrl = `${baseUrl}images/bobu/avatar-nav.webp`;
 
 export function Nav() {
   const location = useLocation();
@@ -129,7 +129,7 @@ export function Nav() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authDialogOpen, setAuthDialogOpen] =
     useState(false);
-  const [logoSource, setLogoSource] = useState("/images/bobu/bobu-app-icon.png");
+  const [logoSource, setLogoSource] = useState("/images/bobu/bobu-app-icon-nav.webp");
   const [logoVisible, setLogoVisible] = useState(true);
   const [miningActive, setMiningActive] =
     useState(false);

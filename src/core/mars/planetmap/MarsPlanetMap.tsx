@@ -89,23 +89,18 @@ import type {
   MarsPixelSolanaCheckoutResult,
 } from "../MarsPixelNetworkService";
 
-import {
-  prepareMarsPixelSolanaPaymentTransaction,
-} from "../solana/MarsSolanaPaymentTransaction";
 
-import {
-  signAndBroadcastMarsSolanaPayment,
-} from "../solana/MarsSolanaPaymentSender";
 
-import {
-  confirmMarsSolanaPaymentFinalized,
-} from "../solana/MarsSolanaPaymentConfirmation";
+
+
+
 
 import {
   createMarsPixelBlockSelectionV1,
 } from "./MarsPixelGridMapper";
 
 import { useLanguage } from "../../language";
+import { useAuthSession } from "../../auth/useAuthSession";
 import { supabase } from "../../../lib/supabase";
 import MarsLanguageSelector from "../components/MarsLanguageSelector";
 
@@ -481,7 +476,7 @@ function MarsPlanet({
     useRef<Mesh | null>(null);
 
   const texture = useTexture(
-    "/images/mars/nasa-mars-world.jpg",
+    "/images/mars/nasa-mars-world-a8dacbe23c28aead-q45.webp",
   );
 
   texture.colorSpace =
@@ -875,6 +870,59 @@ function MarsScene(
   );
 }
 
+function useMarsRenderVisibility() {
+  const [renderActive, setRenderActive] = useState(true);
+
+  useEffect(() => {
+    const canvas = document.querySelector(
+      ".mars-planet-map__canvas"
+    );
+
+    if (!canvas) return;
+
+    let inViewport = true;
+    let disposed = false;
+
+    const update = () => {
+      if (!disposed) {
+        setRenderActive(
+          inViewport && !document.hidden
+        );
+      }
+    };
+
+    const observer =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            ([entry]) => {
+              if (!entry) return;
+              inViewport = entry.isIntersecting;
+              update();
+            },
+            { rootMargin: "100px" }
+          )
+        : null;
+
+    observer?.observe(canvas);
+
+    document.addEventListener(
+      "visibilitychange", update
+    );
+
+    update();
+
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      document.removeEventListener(
+        "visibilitychange", update
+      );
+    };
+  }, []);
+
+  return renderActive;
+}
+
 export function MarsPlanetMap({
   sectors,
   currentSectorId,
@@ -931,6 +979,8 @@ export function MarsPlanetMap({
     useState<MarsPixelBlockDetail | null>(
       null,
     );
+
+  const marsRenderActive = useMarsRenderVisibility();
 
   const [pixelSelectionMode, setPixelSelectionMode] =
     useState(false);
@@ -2036,8 +2086,28 @@ export function MarsPlanetMap({
     resetMarsPurchaseJourney();
   };
 
+  const {
+    session: marsAuthSession,
+    loading: marsAuthLoading,
+  } = useAuthSession();
+
+  const marsAuthUserId =
+    marsAuthSession?.user.id ?? null;
+
   useEffect(() => {
     let cancelled = false;
+
+    setMarsPixelTestAccess(false);
+
+    if (marsAuthLoading) {
+      return;
+    }
+
+    closePixelPurchaseFlow();
+
+    if (!marsAuthUserId) {
+      return;
+    }
 
     void getMyMarsPixelTestAccess()
       .then((allowed) => {
@@ -2063,7 +2133,7 @@ export function MarsPlanetMap({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [marsAuthLoading, marsAuthUserId]);
 
   /*
    * AUTOMATIC DEVNET PAYMENT RECOVERY
@@ -2355,7 +2425,7 @@ export function MarsPlanetMap({
 
       if (!transactionSignature) {
         const prepared =
-          await prepareMarsPixelSolanaPaymentTransaction(
+          await (await import("../solana/MarsSolanaPaymentTransaction")).prepareMarsPixelSolanaPaymentTransaction(
             marsSolanaCheckout,
           );
 
@@ -2364,7 +2434,7 @@ export function MarsPlanetMap({
         );
 
         const broadcast =
-          await signAndBroadcastMarsSolanaPayment(
+          await (await import("../solana/MarsSolanaPaymentSender")).signAndBroadcastMarsSolanaPayment(
             prepared.transaction,
           );
 
@@ -2393,7 +2463,7 @@ export function MarsPlanetMap({
 
         setMarsSolanaPaymentStage("broadcast");
 
-        await confirmMarsSolanaPaymentFinalized({
+        await (await import("../solana/MarsSolanaPaymentConfirmation")).confirmMarsSolanaPaymentFinalized({
           transactionSignature,
           latestBlockhash:
             prepared.latestBlockhash,
@@ -4564,6 +4634,17 @@ export function MarsPlanetMap({
 
       <Canvas
         className="mars-planet-map__canvas"
+        frameloop={
+          marsRenderActive ||
+          (
+            typeof window !== "undefined" &&
+            new URLSearchParams(
+              window.location.search
+            ).has("nativeBridge")
+          )
+            ? "always"
+            : "never"
+        }
         camera={{
           position: [
             0,
@@ -4588,9 +4669,25 @@ export function MarsPlanetMap({
           near: 0.1,
           far: 120,
         }}
-        dpr={[1, 1.75]}
+        dpr={(
+            typeof window !== "undefined" &&
+            window.matchMedia(
+              "(max-width: 900px) and (pointer: coarse)"
+            ).matches &&
+            !new URLSearchParams(
+              window.location.search
+            ).has("nativeBridge")
+          ) ? [1, 1.25] : [1, 1.75]}
         gl={{
-          antialias: true,
+          antialias: !(
+            typeof window !== "undefined" &&
+            window.matchMedia(
+              "(max-width: 900px) and (pointer: coarse)"
+            ).matches &&
+            !new URLSearchParams(
+              window.location.search
+            ).has("nativeBridge")
+          ),
           alpha: true,
           powerPreference:
             "high-performance",
@@ -5003,5 +5100,5 @@ export function MarsPlanetMap({
 }
 
 useTexture.preload(
-  "/images/mars/nasa-mars-world.jpg",
+  "/images/mars/nasa-mars-world-a8dacbe23c28aead-q45.webp",
 );

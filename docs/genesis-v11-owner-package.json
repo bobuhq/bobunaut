@@ -207,7 +207,7 @@
     "schema": 1,
     "scope": "repository geometry only; not production certification",
     "productionCertified": false,
-    "releaseDigest": "c823523b08be271494ee8d0f461db2b0a3489c0ce595847eedf504ecb722173f",
+    "releaseDigest": "385e4bbdb230115775bbe802038246a65616b03c1567d404d4d1119f6f3795cf",
     "sourceDigests": {
       "src/core/mars/exploration/engine/AresGenesisTerrainData.ts": "adbe51a6aefd27b8de4e317886754a72607a006eb9d33ba1388b9bbf19f1cc30",
       "public/mars/ares-genesis/ares-genesis-height-16.bin": "62b26ba12a7da83b2ddf58d46398231deacb993a996321b89db078bf364b47aa",
@@ -529,5 +529,5 @@
     "Fresh production world evidence, owner decision and new certificate are required",
     "Staging and authenticated live browser validation are required before deployment"
   ],
-  "packageSha256": "4d21ea476f2fb66626a071cacd76ed8aa97b4be33e2bd24e2071b8c3e99cdc41"
+  "packageSha256": "eb265e5da8acbab4415aaed089a37df2851ee5e61dbe88268ea73b8f13226fd2"
 }

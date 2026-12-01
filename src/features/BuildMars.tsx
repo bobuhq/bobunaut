@@ -51,6 +51,8 @@ const MarsPlanetMap = lazyWithRecovery(() =>
 
 export function BuildMars() {
 
+
+
   const { t } = useLanguage();
   const navigate = useNavigate();
   const {
@@ -90,6 +92,39 @@ export function BuildMars() {
 
   const [sectorActionError, setSectorActionError] =
     useState<string | null>(null);
+
+  const nativeSceneEntry =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search)
+      .get("nativeBridge") === "1";
+
+  const [marsSceneReady, setMarsSceneReady] =
+    useState(nativeSceneEntry);
+
+  const marsSceneDataReady =
+    !sectorsLoading &&
+    !sectorsError &&
+    sectors.length > 0;
+
+  useEffect(() => {
+    if (nativeSceneEntry || !marsSceneDataReady) {
+      return;
+    }
+
+    let secondFrame = 0;
+
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        setMarsSceneReady(true);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [marsSceneDataReady, nativeSceneEntry]);
+
 
   useEffect(() => {
     if (authLoading) {
@@ -496,7 +531,8 @@ export function BuildMars() {
                   </div>
                 }
               >
-                <MarsPlanetMap
+                {(nativeSceneEntry || marsSceneReady) ? (
+                  <MarsPlanetMap
                   sectors={sectors}
                   currentSectorId={null}
                   selectedSectorId={selectedSectorId}
@@ -510,6 +546,11 @@ export function BuildMars() {
                   aresAccess={marsAccess}
                   aresAccessLoading={accessLoading}
                 />
+) : (
+                  <div className="mars-planet-map-loading">
+                    {t("mars.sector.synchronizing")}
+                  </div>
+                )}
               </Suspense>
             </div>
           )}
