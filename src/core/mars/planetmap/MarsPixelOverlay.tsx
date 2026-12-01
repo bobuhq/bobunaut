@@ -609,7 +609,11 @@ export function MarsPixelOverlay({
       impressionVisibleSinceRef.current = {};
     };
     document.addEventListener("visibilitychange", resetImpressionDwell);
-    return () => document.removeEventListener("visibilitychange", resetImpressionDwell);
+    document.addEventListener("bobu:mars-render-suspended", resetImpressionDwell);
+    return () => {
+      document.removeEventListener("visibilitychange", resetImpressionDwell);
+      document.removeEventListener("bobu:mars-render-suspended", resetImpressionDwell);
+    };
   }, []);
 
   useFrame(({ camera }) => {

@@ -109,6 +109,7 @@ import {
 } from "./MarsPixelTerritoryColors";
 
 import { useMarsCreativeManifest } from "./useMarsCreativeManifest";
+import { MarsWebRenderScheduler } from "./MarsWebRenderScheduler";
 import "./MarsPlanetMap.css";
 
 type MarsPlanetMapProps = {
@@ -986,6 +987,16 @@ export function MarsPlanetMap({
     );
 
   const { canvasRef, renderActive: marsRenderActive } = useMarsRenderVisibility();
+
+  const smartWebRender =
+    typeof window !== "undefined" &&
+    window.matchMedia(
+      "(max-width: 900px) and (pointer: coarse)"
+    ).matches &&
+    !new URLSearchParams(
+      window.location.search
+    ).has("nativeBridge");
+
 
   const [pixelSelectionMode, setPixelSelectionMode] =
     useState(false);
@@ -4641,15 +4652,17 @@ export function MarsPlanetMap({
         ref={canvasRef}
         className="mars-planet-map__canvas"
         frameloop={
-          marsRenderActive ||
-          (
-            typeof window !== "undefined" &&
-            new URLSearchParams(
-              window.location.search
-            ).has("nativeBridge")
-          )
-            ? "always"
-            : "never"
+          smartWebRender
+            ? "never"
+            : marsRenderActive ||
+              (
+                typeof window !== "undefined" &&
+                new URLSearchParams(
+                  window.location.search
+                ).has("nativeBridge")
+              )
+              ? "always"
+              : "never"
         }
         camera={{
           position: [
@@ -4702,6 +4715,13 @@ export function MarsPlanetMap({
           gl.setClearColor(0x000000, 0);
         }}
       >
+
+        {smartWebRender && (
+          <MarsWebRenderScheduler
+            active={marsRenderActive}
+            priority={diving || pixelDragActive}
+          />
+        )}
         <MarsScene
           pixelDragActive={pixelDragActive}
           onDragStateChange={handlePixelDragStateChange}
