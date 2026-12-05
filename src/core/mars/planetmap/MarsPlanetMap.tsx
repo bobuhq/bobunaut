@@ -988,11 +988,11 @@ export function MarsPlanetMap({
 
   const { canvasRef, renderActive: marsRenderActive } = useMarsRenderVisibility();
 
+  // V5B-4B: reuse the existing adaptive scheduler
+  // on desktop and mobile web. NativeBridge keeps
+  // its original rendering behavior.
   const smartWebRender =
     typeof window !== "undefined" &&
-    window.matchMedia(
-      "(max-width: 900px) and (pointer: coarse)"
-    ).matches &&
     !new URLSearchParams(
       window.location.search
     ).has("nativeBridge");

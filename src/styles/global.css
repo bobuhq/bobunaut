@@ -1705,7 +1705,8 @@ main.mars-explore-main {
   align-items: center;
   white-space: nowrap;
   animation: bobu-x-announcement-scroll 28s linear infinite;
-  will-change: transform;
+  animation-delay: 3s;
+  animation-fill-mode: backwards;
 }
 
 .x-account-announcement__track > span {
@@ -1762,4 +1763,11 @@ main.mars-explore-main {
   .x-account-announcement__track {
     animation: none;
   }
+}
+
+
+/* V5C2-R1: pause the announcement during interaction. */
+.x-account-announcement:hover .x-account-announcement__track,
+.x-account-announcement:focus-within .x-account-announcement__track {
+  animation-play-state: paused;
 }

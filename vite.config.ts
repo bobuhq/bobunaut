@@ -49,12 +49,6 @@ const resolveVendorChunk = (
    * @react-three rule.
    */
 
-  if (
-    moduleId.includes("/@react-three/postprocessing/") ||
-    moduleId.includes("/postprocessing/")
-  ) {
-    return "vendor-postprocessing";
-  }
 
   /*
    * Three example/addon modules can be large and are not part

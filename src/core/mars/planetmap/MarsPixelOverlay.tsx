@@ -244,6 +244,9 @@ export function MarsPixelOverlay({
         y < yEnd;
         y += 1
       ) {
+        const textureY = marsPixelYToTextureYv1(y, gridHeight);
+        const rowOffset = textureY * gridWidth;
+
         for (
           let x = Math.max(0, allocation.x_start);
           x < xEnd;
@@ -255,16 +258,11 @@ export function MarsPixelOverlay({
               gridWidth,
             );
 
-          const textureY =
-            marsPixelYToTextureYv1(
-              y,
-              gridHeight,
-            );
+
 
           const offset =
             (
-              textureY * gridWidth +
-              textureX
+              rowOffset + textureX
             ) * 4;
 
           data[offset] = red;
@@ -2547,13 +2545,25 @@ function MarsTerritoryCreative({ allocation, radius, gridWidth, gridHeight, cent
     const indices: number[] = [];
     const columns = Math.max(2, Math.ceil(allocation.width / gridWidth * 256));
     const rows = Math.max(2, Math.ceil(allocation.height / gridHeight * 128));
+    // V5B5D: reuse identical angular values without changing geometry.
+    const longitudeSin = new Float64Array(columns + 1);
+    const longitudeCos = new Float64Array(columns + 1);
+
+    for (let x = 0; x <= columns; x++) {
+      const longitude = ((allocation.x_start + allocation.width * x / columns) / gridWidth - 0.5) * Math.PI * 2;
+      longitudeSin[x] = Math.sin(longitude);
+      longitudeCos[x] = Math.cos(longitude);
+    }
+
     const point = new Vector3();
     for (let y = 0; y <= rows; y++) {
+      const latitude = (0.5 - (allocation.y_start + allocation.height * y / rows) / gridHeight) * Math.PI;
+      const latitudeSin = Math.sin(latitude);
+      const latitudeCos = Math.cos(latitude);
+
       for (let x = 0; x <= columns; x++) {
-        const longitude = ((allocation.x_start + allocation.width * x / columns) / gridWidth - 0.5) * Math.PI * 2;
-        const latitude = (0.5 - (allocation.y_start + allocation.height * y / rows) / gridHeight) * Math.PI;
-        point.set(Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude),
-          Math.cos(latitude) * Math.cos(longitude)).multiplyScalar(radius * 1.002).sub(center);
+        point.set(latitudeCos * longitudeSin[x], latitudeSin,
+          latitudeCos * longitudeCos[x]).multiplyScalar(radius * 1.002).sub(center);
         positions.push(point.x, point.y, point.z);
         uvs.push(x / columns, 1 - y / rows);
         if (x < columns && y < rows) {

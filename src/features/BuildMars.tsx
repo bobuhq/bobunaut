@@ -101,29 +101,117 @@ export function BuildMars() {
   const [marsSceneReady, setMarsSceneReady] =
     useState(nativeSceneEntry);
 
+  const [mapSection, setMapSection] =
+    useState<HTMLDivElement | null>(null);
+
   const marsSceneDataReady =
     !sectorsLoading &&
     !sectorsError &&
     sectors.length > 0;
 
   useEffect(() => {
-    if (nativeSceneEntry || !marsSceneDataReady) {
+    if (
+      nativeSceneEntry ||
+      marsSceneReady ||
+      !marsSceneDataReady
+    ) {
       return;
     }
 
+    const section = mapSection;
+
+    if (!section) return;
+
+    let disposed = false;
+    let nearViewport = false;
+    let firstFrame = 0;
     let secondFrame = 0;
 
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
-        setMarsSceneReady(true);
-      });
-    });
+    let observer: IntersectionObserver | null = null;
 
-    return () => {
+    const cancelPendingFrames = () => {
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
+      firstFrame = 0;
+      secondFrame = 0;
     };
-  }, [marsSceneDataReady, nativeSceneEntry]);
+
+    const canActivate = () =>
+      !disposed &&
+      nearViewport &&
+      document.visibilityState === "visible";
+
+    const activate = () => {
+      if (!canActivate() || firstFrame || secondFrame) {
+        return;
+      }
+
+      firstFrame = window.requestAnimationFrame(() => {
+        firstFrame = 0;
+
+        if (!canActivate()) return;
+
+        secondFrame = window.requestAnimationFrame(() => {
+          secondFrame = 0;
+
+          if (!canActivate()) return;
+
+          observer?.disconnect();
+          setMarsSceneReady(true);
+        });
+      });
+    };
+
+    const updateVisibility = () => {
+      if (canActivate()) {
+        activate();
+      } else {
+        cancelPendingFrames();
+      }
+    };
+
+    document.addEventListener(
+      "visibilitychange",
+      updateVisibility,
+    );
+
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          if (disposed || !entry) return;
+
+          nearViewport = entry.isIntersecting;
+          updateVisibility();
+        },
+        {
+          root: null,
+          rootMargin: "0px",
+          threshold: 0,
+        },
+      );
+
+      observer.observe(section);
+    } else {
+      nearViewport = true;
+      activate();
+    }
+
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      cancelPendingFrames();
+
+      document.removeEventListener(
+        "visibilitychange",
+        updateVisibility,
+      );
+    };
+  }, [
+    marsSceneDataReady,
+    nativeSceneEntry,
+    marsSceneReady,
+    mapSection,
+  ]);
 
 
   useEffect(() => {
@@ -523,7 +611,10 @@ export function BuildMars() {
         {!sectorsLoading &&
           !sectorsError &&
           sectors.length > 0 && (
-            <div className="mars-planet-map-section">
+            <div
+              className="mars-planet-map-section"
+              ref={setMapSection}
+            >
               <Suspense
                 fallback={
                   <div className="mars-planet-map-loading">

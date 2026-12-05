@@ -32,6 +32,17 @@ export function CinematicBackground() {
     const drawingContext: CanvasRenderingContext2D = context;
 
     let animationFrame = 0;
+    let lastDrawTime: number | null = null;
+
+    const nativeBridge = new URLSearchParams(
+      window.location.search,
+    ).has("nativeBridge");
+
+    const mobileQuery = window.matchMedia(
+      "(max-width: 900px) and (pointer: coarse)",
+    );
+
+    const frameInterval = 1000 / 30;
     let stars: Star[] = [];
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -67,7 +78,10 @@ export function CinematicBackground() {
       createStars();
     }
 
-    function draw(time: number) {
+    function draw(
+      time: number,
+      movementScale = 1,
+    ) {
       drawingContext.clearRect(0, 0, width, height);
 
       for (const star of stars) {
@@ -83,7 +97,7 @@ export function CinematicBackground() {
         drawingContext.fill();
 
         if (!reduceMotion) {
-          star.y += star.speed;
+          star.y += star.speed * movementScale;
 
           if (star.y > height + 4) {
             star.y = -4;
@@ -92,16 +106,99 @@ export function CinematicBackground() {
         }
       }
 
-      animationFrame = requestAnimationFrame(draw);
+    }
+
+    function stopAnimation() {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+      lastDrawTime = null;
+    }
+
+    function tick(time: number) {
+      animationFrame = 0;
+
+      if (!nativeBridge && document.hidden) {
+        lastDrawTime = null;
+        return;
+      }
+
+      const limited = !nativeBridge && mobileQuery.matches;
+
+      const elapsed = lastDrawTime === null
+        ? frameInterval
+        : time - lastDrawTime;
+
+      if (!limited || elapsed >= frameInterval - 0.5) {
+        const movementScale = limited
+          ? Math.min(elapsed, 100) / (1000 / 60)
+          : 1;
+
+        draw(time, movementScale);
+        lastDrawTime = time;
+      }
+
+      animationFrame = requestAnimationFrame(tick);
+    }
+
+    function startAnimation() {
+      stopAnimation();
+
+      if (nativeBridge) {
+        animationFrame = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (document.hidden) return;
+
+      if (reduceMotion) {
+        draw(performance.now(), 0);
+        return;
+      }
+
+      animationFrame = requestAnimationFrame(tick);
+    }
+
+    function handleResize() {
+      resizeCanvas();
+      startAnimation();
+    }
+
+    function handleVisibility() {
+      startAnimation();
     }
 
     resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-    animationFrame = requestAnimationFrame(draw);
+
+    window.addEventListener("resize", handleResize);
+
+    if (!nativeBridge) {
+      document.addEventListener(
+        "visibilitychange",
+        handleVisibility,
+      );
+
+      mobileQuery.addEventListener(
+        "change",
+        handleVisibility,
+      );
+    }
+
+    startAnimation();
 
     return () => {
-      window.removeEventListener("resize", resizeCanvas);
-      cancelAnimationFrame(animationFrame);
+      window.removeEventListener("resize", handleResize);
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibility,
+      );
+
+      mobileQuery.removeEventListener(
+        "change",
+        handleVisibility,
+      );
+
+      stopAnimation();
     };
   }, [reduceMotion]);
 

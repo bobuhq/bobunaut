@@ -1,7 +1,6 @@
 import {
   Suspense,
 } from "react";
-import { AnimatePresence } from "framer-motion";
 import {
   Navigate,
   Route,
@@ -155,7 +154,7 @@ export function App() {
   const { t } = useLanguage();
 
   return (
-    <AnimatePresence mode="wait">
+    <>
       <Suspense
         fallback={
           <div
@@ -326,6 +325,6 @@ export function App() {
           />
         </Routes>
       </Suspense>
-    </AnimatePresence>
+    </>
   );
 }

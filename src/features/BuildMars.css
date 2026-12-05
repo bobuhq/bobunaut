@@ -863,3 +863,36 @@ main:has(
     box-sizing: border-box !important;
   }
 }
+
+
+/* V5C2-R1 EARLY MARS LOADING STYLES */
+.mars-planet-map-loading {
+  display: grid;
+  min-height: 680px;
+  place-items: center;
+  border: 1px solid rgba(255, 139, 83, 0.18);
+  border-radius: 28px;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      rgba(91, 34, 21, 0.16),
+      #010207 58%
+    );
+  color: rgba(236, 224, 220, 0.7);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+@media (max-width: 860px) {
+  .mars-planet-map-loading {
+    min-height: 560px;
+    border-radius: 22px;
+  }
+}
+
+@media (max-width: 560px) {
+  .mars-planet-map-loading {
+    min-height: 480px;
+  }
+}
