@@ -107,74 +107,86 @@ export class UniverseThemeEngine {
     const root = document.documentElement;
     const { theme } = activeTheme;
 
-    root.dataset.universeTheme = theme.id;
-    root.dataset.universeThemeSource = activeTheme.source;
+    // Skip writes whose value is already current (no needless style invalidation).
+    if (root.dataset.universeTheme !== theme.id) {
+      root.dataset.universeTheme = theme.id;
+    }
 
-    root.style.setProperty(
+    if (root.dataset.universeThemeSource !== activeTheme.source) {
+      root.dataset.universeThemeSource = activeTheme.source;
+    }
+
+    const setCss = (name: string, value: string) => {
+      if (root.style.getPropertyValue(name) !== value) {
+        root.style.setProperty(name, value);
+      }
+    };
+
+    setCss(
       "--universe-primary",
       theme.palette.primary,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-secondary",
       theme.palette.secondary,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-accent",
       theme.palette.accent,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-glow",
       theme.palette.glow,
     );
 
-    root.style.setProperty(
+    setCss(
       "--universe-background-start",
       theme.palette.backgroundStart,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-background-middle",
       theme.palette.backgroundMiddle,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-background-end",
       theme.palette.backgroundEnd,
     );
 
-    root.style.setProperty(
+    setCss(
       "--universe-nebula-primary",
       theme.palette.nebulaPrimary,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-nebula-secondary",
       theme.palette.nebulaSecondary,
     );
 
-    root.style.setProperty(
+    setCss(
       "--universe-meteor-primary",
       theme.palette.meteorPrimary,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-meteor-secondary",
       theme.palette.meteorSecondary,
     );
-    root.style.setProperty(
+    setCss(
       "--universe-meteor-accent",
       theme.palette.meteorAccent,
     );
 
-    root.style.setProperty(
+    setCss(
       "--universe-meteor-density",
       String(theme.effects.meteorDensity),
     );
-    root.style.setProperty(
+    setCss(
       "--universe-particle-density",
       String(theme.effects.particleDensity),
     );
-    root.style.setProperty(
+    setCss(
       "--universe-glow-intensity",
       String(theme.effects.glowIntensity),
     );
-    root.style.setProperty(
+    setCss(
       "--universe-celebration-intensity",
       String(theme.effects.celebrationIntensity),
     );

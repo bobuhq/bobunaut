@@ -1771,3 +1771,42 @@ main.mars-explore-main {
 .x-account-announcement:focus-within .x-account-announcement__track {
   animation-play-state: paused;
 }
+
+/* =========================================================
+   V9-A1 - decorative load reduction (CSS only)
+   Desktop look is unchanged. Rules only de-duplicate (Home) or
+   thin out (mobile) purely decorative layers.
+   ========================================================= */
+
+/*
+ * Home / Orbit already render CinematicBackground (nebula + starfield) and
+ * ShootingStars (meteors). Avoid drawing the same layers twice: the shell
+ * nebula stays visible but static, the shell meteors are left to ShootingStars.
+ */
+.app:has(.cinematic-background) .stars .nebula {
+  animation: none;
+  will-change: auto;
+}
+
+.app:has(.cinematic-background) .stars .shooting {
+  display: none;
+}
+
+/*
+ * Mobile web only. The native app (nativeBridge) renders the shell without
+ * the Nav header, so ".app:has(> header)" does not match there and its
+ * appearance is unchanged. Every third star keeps twinkling, the rest are not
+ * rendered at all (no layer, no animation). Nebulae stay as soft gradients,
+ * without the large blur filter and without drifting.
+ */
+@media (max-width: 900px) {
+  .app:has(> header) .stars i:not(:nth-of-type(3n)) {
+    display: none;
+  }
+
+  .app:has(> header) .stars .nebula {
+    filter: none;
+    animation: none;
+    will-change: auto;
+  }
+}

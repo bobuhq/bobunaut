@@ -67,10 +67,28 @@ export function useMarsCreativeManifest(
               }
             }
           }
+          // Nothing observable changed: same ids and every entry is the very same
+          // object (reused above, or an identical reference). Keep the previous
+          // state so the planet scene is not re-rendered for no reason. Any new,
+          // removed or replaced entry (new URL/token/expiry/hash/size) still
+          // produces a new state.
+          if (previous?.ids === ids && previous.entries.size === entries.size) {
+            let unchanged = true;
+            for (const [id, entry] of entries) {
+              if (previous.entries.get(id) !== entry) {
+                unchanged = false;
+                break;
+              }
+            }
+            if (unchanged) return previous;
+          }
           return { ids, entries };
         });
       } catch {
-        if (!disposed && request === controller) setManifest({ ids, entries: EMPTY });
+        if (!disposed && request === controller) {
+          setManifest(previous =>
+            previous?.ids === ids && previous.entries === EMPTY ? previous : { ids, entries: EMPTY });
+        }
       } finally {
         clearTimeout(timeout);
         if (!disposed && request === controller && !document.hidden) {

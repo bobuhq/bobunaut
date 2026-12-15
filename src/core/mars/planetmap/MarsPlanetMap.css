@@ -6323,3 +6323,27 @@
 .mars-pixel-territory-hover-card__media img {
   object-fit: contain;
 }
+
+/* =========================================================
+   V9-B - remove redundant backdrop blur (CSS only, additive)
+   Scoped with ".app:has(> header)": the native app (nativeBridge) renders
+   the shell without the Nav header, so its appearance is unchanged.
+   ========================================================= */
+
+/*
+ * These panels already use an almost opaque background (alpha 0.88 - 0.96),
+ * so the blur behind them is practically invisible but forces the browser
+ * to re-blur the WebGL canvas underneath whenever it redraws. Colours,
+ * borders, shadows and transparency stay exactly as they are.
+ * (coordinate-hud keeps its blur: its background is more transparent.)
+ */
+.app:has(> header) .mars-planet-map__sector-label,
+.app:has(> header) .mars-planet-map__focus-panel,
+.app:has(> header) .mars-pixel-detail,
+.app:has(> header) .mars-pixel-goto,
+.app:has(> header) .mars-pixel-territory-hover-card,
+.app:has(> header) .mars-devnet-faucet,
+.app:has(> header) .mars-devnet-faucet-toast {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

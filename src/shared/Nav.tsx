@@ -3,6 +3,7 @@ import {
   Suspense,
   useEffect,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   BadgeCheck,
@@ -28,7 +29,8 @@ import {
 } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuthSession } from "../core/auth/useAuthSession";
-import { useBuilderStore } from "../features/identity/hooks/useBuilderStore";
+import { builderStore } from "../store/builderStore";
+import type { Builder } from "../core/models/Builder";
 import { useLanguage } from "../core/language";
 import type { SupportedLanguage } from "../core/language";
 import { builderMiningService } from "../core/builder/services/BuilderMiningService";
@@ -37,6 +39,67 @@ import "./NavLaunchV3.css";
 const BuilderAuthDialog = lazy(
   () => import("../features/auth/BuilderAuthDialog"),
 );
+
+/*
+ * Nav only displays these Builder fields. The store publishes a new Builder
+ * object on every event, so subscribing to the whole snapshot re-renders Nav
+ * for unrelated updates. This view returns the SAME reference while all
+ * displayed values are unchanged (compared with Object.is), and a new one as
+ * soon as any of them changes, so GP, identity and referral data stay current.
+ */
+type NavBuilderSnapshot = Readonly<{
+  id: Builder["id"];
+  gp: Builder["gp"];
+  personalGp: Builder["personalGp"];
+  eligibleNetworkGp: Builder["eligibleNetworkGp"];
+  referralCount: Builder["referralCount"];
+  identity: Readonly<{
+    telegram: Builder["identity"]["telegram"];
+    x: Builder["identity"]["x"];
+    wallet: Builder["identity"]["wallet"];
+  }>;
+}>;
+
+let navBuilderCache: NavBuilderSnapshot | null = null;
+
+function getNavBuilderSnapshot(): NavBuilderSnapshot {
+  const source = builderStore.getSnapshot();
+  const previous = navBuilderCache;
+
+  if (
+    previous !== null &&
+    Object.is(previous.id, source.id) &&
+    Object.is(previous.gp, source.gp) &&
+    Object.is(previous.personalGp, source.personalGp) &&
+    Object.is(
+      previous.eligibleNetworkGp,
+      source.eligibleNetworkGp,
+    ) &&
+    Object.is(previous.referralCount, source.referralCount) &&
+    Object.is(previous.identity.telegram, source.identity.telegram) &&
+    Object.is(previous.identity.x, source.identity.x) &&
+    Object.is(previous.identity.wallet, source.identity.wallet)
+  ) {
+    return previous;
+  }
+
+  const next: NavBuilderSnapshot = {
+    id: source.id,
+    gp: source.gp,
+    personalGp: source.personalGp,
+    eligibleNetworkGp: source.eligibleNetworkGp,
+    referralCount: source.referralCount,
+    identity: {
+      telegram: source.identity.telegram,
+      x: source.identity.x,
+      wallet: source.identity.wallet,
+    },
+  };
+
+  navBuilderCache = next;
+
+  return next;
+}
 
 const navItems = [
   {
@@ -135,7 +198,11 @@ export function Nav() {
     useState(false);
   const [miningStatusLoading, setMiningStatusLoading] =
     useState(false);
-  const builder = useBuilderStore();
+  const builder = useSyncExternalStore(
+    builderStore.subscribe,
+    getNavBuilderSnapshot,
+    getNavBuilderSnapshot,
+  );
 
   useEffect(() => {
     const closeMenu = () => {
