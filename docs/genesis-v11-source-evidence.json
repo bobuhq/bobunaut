@@ -2,7 +2,7 @@
   "schema": 1,
   "scope": "repository geometry only; not production certification",
   "productionCertified": false,
-  "releaseDigest": "1c8e92d4a86b9c7c14bf81385b6f60bcfa19d747e59c94422c9c5f8f85da38b8",
+  "releaseDigest": "e479290fa23cb67cd21d3562424d9c6b62b0b2f672bcfc3f7e6a2751464e128a",
   "sourceDigests": {
     "src/core/mars/exploration/engine/AresGenesisTerrainData.ts": "adbe51a6aefd27b8de4e317886754a72607a006eb9d33ba1388b9bbf19f1cc30",
     "public/mars/ares-genesis/ares-genesis-height-16.bin": "62b26ba12a7da83b2ddf58d46398231deacb993a996321b89db078bf364b47aa",
