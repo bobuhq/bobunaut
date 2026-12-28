@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const sv: TranslationDictionary = {
+  "profile.editProfile": "Redigera profil",
+  "profile.firstName": "Förnamn",
+  "profile.lastName": "Efternamn",
+  "profile.saveChanges": "Spara ändringar",
+  "profile.cancelEdit": "Avbryt",
+  "profile.invalidName": "Ange 1–64 tecken per namn och börja med en bokstav.",
+
   "identity.eyebrow": "BOBU GENESIS-ÅTKOMST",
   "identity.title": "Slutför Genesis-kontrollpunkten",
   "identity.description": "Gå med i BOBUs officiella communitykanaler för att låsa upp ditt Builder Passport, aktivera GP och få tillgång till uppdrag.",

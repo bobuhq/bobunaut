@@ -7,6 +7,8 @@
 export interface BuilderProfileRow {
   builder_id: string;
   username: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
   display_name: string | null;
   level: number;
   personal_gp: number | string | null;

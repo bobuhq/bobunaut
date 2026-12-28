@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const pt: TranslationDictionary = {
+  "profile.editProfile": "Editar perfil",
+  "profile.firstName": "Nome",
+  "profile.lastName": "Sobrenome",
+  "profile.saveChanges": "Salvar alterações",
+  "profile.cancelEdit": "Cancelar",
+  "profile.invalidName": "Use de 1 a 64 caracteres por nome, começando por uma letra.",
+
   "identity.eyebrow": "ACESSO BOBU GENESIS",
   "identity.title": "Conclua o ponto de controle Genesis",
   "identity.description": "Entre nos canais oficiais da comunidade BOBU para desbloquear seu Builder Passport, ativar GP e acessar missões.",

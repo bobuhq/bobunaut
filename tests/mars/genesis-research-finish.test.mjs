@@ -225,6 +225,8 @@ test("V20 protects production paths with approved release fingerprints", () => {
       "9f53f464aad443e4d790e018258f588fac879e24222237eebb92e9b2b14cdc04",
     "supabase/migrations/20261126072035_ares_voice_public_access_v1.sql":
       "5b5a037eb9b3675117d12e40f2013b38430722b65dc77366bcdedb26c2b806af",
+    "supabase/migrations/20261228214500_bobu_profile_r1.sql":
+      "aae6b32925f567df0c05edcdbd592e2742b1eb50f9daa9756037348d56a77ea6",
     "supabase/functions/x-verification-status/index.ts":
       "ea33955ebeb2952738ac23880671254a8119bd49e58fa723f07c61e5ce7469f0",
   };

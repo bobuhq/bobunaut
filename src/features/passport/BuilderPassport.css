@@ -1280,3 +1280,71 @@
   color: #ff8c9b;
   font-size: 11px;
 }
+
+.builder-passport-name { overflow-wrap: anywhere; }
+.passport-editor { margin-block: 12px; }
+.passport-editor form, .passport-editor label {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 24rem;
+}
+.passport-editor input, .passport-editor button {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  color: inherit;
+  background: rgba(7, 17, 34, .76);
+  border: 1px solid rgba(103, 232, 249, .35);
+  border-radius: 12px;
+}
+.passport-editor button { color: #a5f3fc; cursor: pointer; }
+.passport-editor button:disabled { opacity: .55; cursor: default; }
+
+/* BOBU_PROFILE_R4F2 */
+.passport-editor,
+.passport-editor form,
+.passport-editor label {
+  min-width: 0;
+}
+
+.passport-editor input,
+.passport-editor button {
+  min-height: 44px;
+}
+
+.passport-editor form button:not([type="button"]) {
+  background: linear-gradient(
+    135deg,
+    rgba(34, 211, 238, .22),
+    rgba(59, 130, 246, .18)
+  );
+  border-color: rgba(103, 232, 249, .72);
+  color: #ecfeff;
+  font-weight: 700;
+}
+
+.passport-editor input:focus-visible,
+.passport-editor button:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
+.passport-editor small,
+.passport-editor [role="alert"] {
+  color: #ff9bab;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .passport-editor form {
+    width: 100%;
+  }
+
+  .passport-editor input {
+    width: 100%;
+    font-size: max(16px, 1em);
+  }
+}

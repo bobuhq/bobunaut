@@ -1323,7 +1323,7 @@ const pendingMemberCount = galaxyMembers.filter(
             </div>
 
             <h2>
-              {builder.username ||
+              {builder.displayName || builder.username ||
                 t("galaxy.profile.genesisBuilder")}
             </h2>
 
@@ -1559,7 +1559,7 @@ const pendingMemberCount = galaxyMembers.filter(
                   />
 
                   <strong>
-                    {builder.username ||
+                    {builder.displayName || builder.username ||
                       t("galaxy.profile.kingBobu")}
                   </strong>
 

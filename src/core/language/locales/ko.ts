@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const ko: TranslationDictionary = {
+  "profile.editProfile": "프로필 편집",
+  "profile.firstName": "이름",
+  "profile.lastName": "성",
+  "profile.saveChanges": "변경 사항 저장",
+  "profile.cancelEdit": "취소",
+  "profile.invalidName": "각 항목은 문자로 시작하고 1~64자여야 합니다.",
+
   "identity.eyebrow": "BOBU GENESIS 액세스",
   "identity.title": "Genesis 체크포인트 완료",
   "identity.description": "BOBU 공식 커뮤니티 채널에 참여하여 Builder Passport를 잠금 해제하고 GP를 활성화하며 미션에 접근하세요.",

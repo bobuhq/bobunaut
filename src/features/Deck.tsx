@@ -14,7 +14,7 @@ export function Deck() {
   const cards = [
     [
       "Builder Identity",
-      builder.username || "BOBU Builder",
+      builder.displayName || builder.username || "BOBU Builder",
       `Level ${builder.level}`,
       ShieldCheck,
     ],

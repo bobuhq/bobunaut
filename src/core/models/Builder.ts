@@ -14,6 +14,9 @@ export interface BuilderIdentity {
 export interface Builder {
   id: string;
   username: string;
+  displayName?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
   level: number;
 
   /**

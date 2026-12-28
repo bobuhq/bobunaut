@@ -35,6 +35,7 @@ export const restoreAuthenticatedBuilder = async (
     return null;
   }
 
+  const previous = builderStore.getSnapshot();
   const source = await builderRepository.load(builderId);
   const snapshot = builderMapper.toSnapshot(source);
   // Historical social records and browser cache cannot prove current X verification.
@@ -53,6 +54,14 @@ export const restoreAuthenticatedBuilder = async (
     return null;
   }
 
+  // A save may have completed after the profile read began.
+  const current = builderStore.getSnapshot();
+  if (current.id === builderId && previous.id === builderId &&
+      (current.firstName !== previous.firstName || current.lastName !== previous.lastName)) {
+    snapshot.firstName = current.firstName;
+    snapshot.lastName = current.lastName;
+    snapshot.displayName = current.displayName;
+  }
   builderStore.restore(snapshot);
 
   return source;

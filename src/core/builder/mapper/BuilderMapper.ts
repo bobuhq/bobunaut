@@ -82,8 +82,12 @@ const mapProfile = (
   return {
     ...initialBuilder,
     id: profile.builder_id,
+    firstName: profile.first_name,
+    lastName: profile.last_name,
+    displayName: profile.first_name && profile.last_name
+      ? profile.first_name + " " + profile.last_name
+      : profile.display_name,
     username:
-      profile.display_name ??
       profile.username ??
       initialBuilder.username,
     level: profile.level,

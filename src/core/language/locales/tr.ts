@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const tr: TranslationDictionary = {
+  "profile.editProfile": "Profili Düzenle",
+  "profile.firstName": "Ad",
+  "profile.lastName": "Soyad",
+  "profile.saveChanges": "Değişiklikleri Kaydet",
+  "profile.cancelEdit": "İptal",
+  "profile.invalidName": "Ad ve soyad harfle başlamalı ve 1–64 karakter olmalı.",
+
   "app.loading": "BOBU Universe yükleniyor…",
 
   "common.language": "Dil",

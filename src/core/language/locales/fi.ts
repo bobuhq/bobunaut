@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const fi: TranslationDictionary = {
+  "profile.editProfile": "Muokkaa profiilia",
+  "profile.firstName": "Etunimi",
+  "profile.lastName": "Sukunimi",
+  "profile.saveChanges": "Tallenna muutokset",
+  "profile.cancelEdit": "Peruuta",
+  "profile.invalidName": "Kumpikin nimi alkaa kirjaimella ja sisältää 1–64 merkkiä.",
+
   "identity.eyebrow": "BOBU GENESIS -PÄÄSY",
   "identity.title": "Suorita Genesis-tarkistuspiste",
   "identity.description": "Liity BOBUn virallisiin yhteisökanaviin avataksesi Builder Passportin, aktivoidaksesi GP:n ja päästäksesi tehtäviin.",

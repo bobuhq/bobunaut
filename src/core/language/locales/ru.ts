@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const ru: TranslationDictionary = {
+  "profile.editProfile": "Изменить профиль",
+  "profile.firstName": "Имя",
+  "profile.lastName": "Фамилия",
+  "profile.saveChanges": "Сохранить изменения",
+  "profile.cancelEdit": "Отмена",
+  "profile.invalidName": "От 1 до 64 символов в каждом поле, начиная с буквы.",
+
   "identity.eyebrow": "ДОСТУП BOBU GENESIS",
   "identity.title": "Пройдите контрольную точку Genesis",
   "identity.description": "Присоединяйтесь к официальным каналам BOBU, чтобы открыть Builder Passport, активировать GP и получить доступ к миссиям.",

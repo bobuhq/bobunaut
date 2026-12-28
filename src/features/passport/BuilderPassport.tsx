@@ -1,3 +1,4 @@
+import { NameEditor } from "./NameEditor";
 import { useState } from "react";
 import {
   Award,
@@ -99,7 +100,7 @@ export function BuilderPassport() {
       setClaimingAchievementId(null);
     }
   };
-  const { authenticated } = useAuthSession();
+  const { authenticated, session } = useAuthSession();
 
   const [copiedBuilderId, setCopiedBuilderId] =
     useState(false);
@@ -284,12 +285,16 @@ export function BuilderPassport() {
               </p>
 
               <h1 className="builder-passport-name">
-                {builder.username || t("passport.defaultBuilder")}
+                {builder.displayName || builder.username || t("passport.defaultBuilder")}
               </h1>
 
               <p className="builder-passport-handle">
                 @{builder.username || t("passport.defaultUsername")}
               </p>
+
+              {session && session.user.id === builder.id && (
+                <NameEditor key={builder.id} builder={builder} />
+              )}
 
               <span className="builder-passport-title">
                 <Rocket size={13} />
@@ -755,6 +760,7 @@ export function BuilderPassport() {
       <div className="builder-passport-hidden-share-card">
         <BuilderPassportShareCard
           displayName={
+            builder.displayName ||
             builder.username ||
             t("passport.defaultBuilder")
           }

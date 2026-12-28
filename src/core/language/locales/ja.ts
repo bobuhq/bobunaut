@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const ja: TranslationDictionary = {
+  "profile.editProfile": "プロフィールを編集",
+  "profile.firstName": "名",
+  "profile.lastName": "姓",
+  "profile.saveChanges": "変更を保存",
+  "profile.cancelEdit": "キャンセル",
+  "profile.invalidName": "各欄に文字で始まる1〜64文字を入力してください。",
+
   "app.loading": "BOBU Universeを読み込んでいます…",
 
   "common.language": "言語",

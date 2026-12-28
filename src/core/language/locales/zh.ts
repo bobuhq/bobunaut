@@ -1,6 +1,13 @@
 import type { TranslationDictionary } from "../types";
 
 export const zh: TranslationDictionary = {
+  "profile.editProfile": "编辑个人资料",
+  "profile.firstName": "名",
+  "profile.lastName": "姓",
+  "profile.saveChanges": "保存更改",
+  "profile.cancelEdit": "取消",
+  "profile.invalidName": "每项须以文字开头，长度为 1 至 64 个字符。",
+
   "app.loading": "正在加载 BOBU Universe…",
 
   "common.language": "语言",

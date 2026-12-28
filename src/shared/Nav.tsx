@@ -49,6 +49,7 @@ const BuilderAuthDialog = lazy(
  */
 type NavBuilderSnapshot = Readonly<{
   id: Builder["id"];
+  displayName: Builder["displayName"];
   gp: Builder["gp"];
   personalGp: Builder["personalGp"];
   eligibleNetworkGp: Builder["eligibleNetworkGp"];
@@ -69,6 +70,7 @@ function getNavBuilderSnapshot(): NavBuilderSnapshot {
   if (
     previous !== null &&
     Object.is(previous.id, source.id) &&
+    Object.is(previous.displayName, source.displayName) &&
     Object.is(previous.gp, source.gp) &&
     Object.is(previous.personalGp, source.personalGp) &&
     Object.is(
@@ -85,6 +87,7 @@ function getNavBuilderSnapshot(): NavBuilderSnapshot {
 
   const next: NavBuilderSnapshot = {
     id: source.id,
+    displayName: source.displayName,
     gp: source.gp,
     personalGp: source.personalGp,
     eligibleNetworkGp: source.eligibleNetworkGp,
@@ -309,6 +312,7 @@ export function Nav() {
     | undefined;
 
   const fullName =
+    (builder.id === user?.id && builder.displayName) ||
     (user?.user_metadata?.full_name as string | undefined) ||
     user?.email?.split("@")[0] ||
     t("auth.commander");
